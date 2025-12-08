@@ -7,6 +7,7 @@ import pandas as pd
 from src.datahub.db import get_connection, init_db
 from src.datahub.tushare import get_daily_bar
 from src.market.symbol import load_all_symbols
+from src.market.trading_calendar import get_last_trading_day
 
 
 def _get_symbol_list_date(ts_code: str) -> str | None:
@@ -136,7 +137,7 @@ def sync_daily_bar(ts_code: str) -> int:
         if not start_date:
             raise ValueError(f"Cannot find list date for {ts_code}")
 
-    end_date = _get_today()
+    end_date = get_last_trading_day()
 
     # Skip if start_date is after end_date (already up to date)
     if start_date > end_date:

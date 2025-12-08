@@ -182,7 +182,6 @@ class TestRedisConnection:
             pytest.fail(f"Failed to connect to Redis: {e}")
 
 
-@pytest.mark.integration
 class TestRedisIntegration:
     """Integration tests that require a running Redis instance."""
 

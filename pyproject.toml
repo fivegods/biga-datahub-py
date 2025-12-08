@@ -63,3 +63,8 @@ max-line-length = 120
 
 [tool.pylint.'MESSAGES CONTROL']
 disable = "C,attribute-defined-outside-init,fixme,too-few-public-methods,duplicate-code,logging-fstring-interpolation,too-many-boolean-expressions,too-many-instance-attributes,too-many-arguments,chained-comparison"
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    "ignore:Workbook contains no default style:UserWarning:openpyxl.styles.stylesheet",
+]

@@ -214,14 +214,14 @@ class TestSyncDailyBar:
     """Tests for sync_daily_bar function."""
 
     @patch("src.datahub.daily_bar.get_daily_bar")
-    @patch("src.datahub.daily_bar._get_today")
-    def test_incremental_update(self, mock_today, mock_get_daily_bar, temp_db, sample_daily_bar_df):
+    @patch("src.datahub.daily_bar.get_last_trading_day")
+    def test_incremental_update(self, mock_last_trading_day, mock_get_daily_bar, temp_db, sample_daily_bar_df):
         """Should perform incremental update."""
         # Setup existing data
         _save_to_db(sample_daily_bar_df)
 
         # Mock today and new data
-        mock_today.return_value = "20231210"
+        mock_last_trading_day.return_value = "20231210"
         new_data = pd.DataFrame(
             {
                 "ts_code": ["000001.SZ", "000001.SZ"],
@@ -252,12 +252,12 @@ class TestSyncDailyBar:
             assert cursor.fetchone()[0] == 5
 
     @patch("src.datahub.daily_bar.get_daily_bar")
-    @patch("src.datahub.daily_bar._get_today")
+    @patch("src.datahub.daily_bar.get_last_trading_day")
     @patch("src.datahub.daily_bar._get_symbol_list_date")
-    def test_first_sync(self, mock_list_date, mock_today, mock_get_daily_bar, temp_db, sample_daily_bar_df):
+    def test_first_sync(self, mock_list_date, mock_last_trading_day, mock_get_daily_bar, temp_db, sample_daily_bar_df):
         """Should fetch from list date on first sync."""
         mock_list_date.return_value = "20231201"
-        mock_today.return_value = "20231205"
+        mock_last_trading_day.return_value = "20231205"
         mock_get_daily_bar.return_value = sample_daily_bar_df
 
         count = sync_daily_bar("000001.SZ")
@@ -265,11 +265,11 @@ class TestSyncDailyBar:
         assert count == 3
         mock_get_daily_bar.assert_called_once_with("000001.SZ", "20231201", "20231205")
 
-    @patch("src.datahub.daily_bar._get_today")
-    def test_already_up_to_date(self, mock_today, temp_db, sample_daily_bar_df):
+    @patch("src.datahub.daily_bar.get_last_trading_day")
+    def test_already_up_to_date(self, mock_last_trading_day, temp_db, sample_daily_bar_df):
         """Should return 0 when already up to date."""
         _save_to_db(sample_daily_bar_df)
-        mock_today.return_value = "20231205"
+        mock_last_trading_day.return_value = "20231205"
 
         count = sync_daily_bar("000001.SZ")
 

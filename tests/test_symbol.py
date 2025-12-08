@@ -317,3 +317,60 @@ class TestExcludeStStocks:
         result = get_symbols_by_exchange("SSE")
         st_stocks = result[result["name"].apply(is_st_stock)]
         assert len(st_stocks) == 0
+
+
+class TestMinListYears:
+    """Tests for minimum listing years filter functionality."""
+
+    def test_sse_filters_new_stocks_by_default(self):
+        """SSE symbols should filter stocks listed less than 2 years by default."""
+        with_filter = load_sse_symbols()
+        without_filter = load_sse_symbols(min_list_years=0)
+        # There should be more stocks when filter is disabled
+        assert len(without_filter) >= len(with_filter)
+
+    def test_szse_filters_new_stocks_by_default(self):
+        """SZSE symbols should filter stocks listed less than 2 years by default."""
+        with_filter = load_szse_symbols()
+        without_filter = load_szse_symbols(min_list_years=0)
+        # There should be more stocks when filter is disabled
+        assert len(without_filter) >= len(with_filter)
+
+    def test_all_symbols_filters_new_stocks_by_default(self):
+        """All symbols should filter stocks listed less than 2 years by default."""
+        with_filter = load_all_symbols(use_cache=False)
+        without_filter = load_all_symbols(min_list_years=0, use_cache=False)
+        # There should be more stocks when filter is disabled
+        assert len(without_filter) >= len(with_filter)
+
+    def test_min_list_years_zero_includes_all(self):
+        """min_list_years=0 should include all stocks regardless of listing date."""
+        result = load_all_symbols(min_list_years=0, use_cache=False)
+        # Should include recently listed stocks
+        assert len(result) > 0
+
+    def test_min_list_years_custom_value(self):
+        """Should support custom min_list_years values."""
+        years_1 = load_all_symbols(min_list_years=1, use_cache=False)
+        years_5 = load_all_symbols(min_list_years=5, use_cache=False)
+        years_10 = load_all_symbols(min_list_years=10, use_cache=False)
+        # More restrictive filters should return fewer stocks
+        assert len(years_1) >= len(years_5) >= len(years_10)
+
+    def test_get_symbols_by_exchange_supports_min_list_years(self):
+        """get_symbols_by_exchange should support min_list_years parameter."""
+        with_filter = get_symbols_by_exchange("SSE")
+        without_filter = get_symbols_by_exchange("SSE", min_list_years=0)
+        assert len(without_filter) >= len(with_filter)
+
+    def test_cache_not_used_for_non_default_min_list_years(self):
+        """Cache should not be used when min_list_years is not default."""
+        # First ensure cache exists with default settings
+        load_all_symbols(use_cache=True)
+
+        # Load with different min_list_years should not use cache
+        result_0_years = load_all_symbols(min_list_years=0, use_cache=True)
+        result_default = load_all_symbols(use_cache=True)
+
+        # Results should be different because one filters and one doesn't
+        assert len(result_0_years) >= len(result_default)

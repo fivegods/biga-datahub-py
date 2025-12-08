@@ -1,5 +1,6 @@
 """Symbol module for loading and processing stock symbols from SSE and SZSE exchanges."""
 
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -45,13 +46,47 @@ def _filter_st_stocks(df: pd.DataFrame) -> pd.DataFrame:
     return df[~df["name"].apply(is_st_stock)]
 
 
-def load_sse_symbols(file_path: Path | str | None = None, exclude_st: bool = True) -> pd.DataFrame:
+def _filter_by_list_years(df: pd.DataFrame, min_years: int) -> pd.DataFrame:
+    """
+    Filter out stocks that have been listed for less than min_years.
+
+    Args:
+        df: DataFrame with 'list_date' column in YYYYMMDD or YYYY-MM-DD format.
+        min_years: Minimum number of years since listing.
+
+    Returns:
+        DataFrame with only stocks listed for at least min_years.
+    """
+    if min_years <= 0:
+        return df
+
+    today = datetime.now()
+
+    def is_listed_long_enough(list_date: str) -> bool:
+        # Normalize date format: '1991-04-03' or '19910403' -> datetime
+        date_str = list_date.replace("-", "")
+        try:
+            listed = datetime.strptime(date_str, "%Y%m%d")
+            years_listed = (today - listed).days / 365.25
+            return years_listed >= min_years
+        except ValueError:
+            return False
+
+    return df[df["list_date"].apply(is_listed_long_enough)]
+
+
+def load_sse_symbols(
+    file_path: Path | str | None = None,
+    exclude_st: bool = True,
+    min_list_years: int = 2,
+) -> pd.DataFrame:
     """
     Load stock symbols from Shanghai Stock Exchange (SSE) Excel file.
 
     Args:
         file_path: Path to the SSE Excel file. Defaults to the bundled sse.xls.
         exclude_st: Whether to exclude ST stocks. Defaults to True.
+        min_list_years: Minimum years since listing. Set to 0 to include all. Defaults to 2.
 
     Returns:
         DataFrame with columns: code, name, exchange, list_date
@@ -72,16 +107,24 @@ def load_sse_symbols(file_path: Path | str | None = None, exclude_st: bool = Tru
     if exclude_st:
         result = _filter_st_stocks(result)
 
+    if min_list_years > 0:
+        result = _filter_by_list_years(result, min_list_years)
+
     return result
 
 
-def load_szse_symbols(file_path: Path | str | None = None, exclude_st: bool = True) -> pd.DataFrame:
+def load_szse_symbols(
+    file_path: Path | str | None = None,
+    exclude_st: bool = True,
+    min_list_years: int = 2,
+) -> pd.DataFrame:
     """
     Load stock symbols from Shenzhen Stock Exchange (SZSE) Excel file.
 
     Args:
         file_path: Path to the SZSE Excel file. Defaults to the bundled szse.xlsx.
         exclude_st: Whether to exclude ST stocks. Defaults to True.
+        min_list_years: Minimum years since listing. Set to 0 to include all. Defaults to 2.
 
     Returns:
         DataFrame with columns: code, name, exchange, list_date
@@ -102,6 +145,9 @@ def load_szse_symbols(file_path: Path | str | None = None, exclude_st: bool = Tr
     if exclude_st:
         result = _filter_st_stocks(result)
 
+    if min_list_years > 0:
+        result = _filter_by_list_years(result, min_list_years)
+
     return result
 
 
@@ -110,34 +156,40 @@ def load_all_symbols(
     szse_file: Path | str | None = None,
     use_cache: bool = True,
     exclude_st: bool = True,
+    min_list_years: int = 2,
 ) -> pd.DataFrame:
     """
     Load and combine stock symbols from both SSE and SZSE exchanges.
 
     Uses feather cache for faster subsequent loads. Cache is stored in .data/symbols.feather.
+    Note: Cache is only used when using default parameters (exclude_st=True, min_list_years=2).
 
     Args:
         sse_file: Path to the SSE Excel file. Defaults to the bundled sse.xls.
         szse_file: Path to the SZSE Excel file. Defaults to the bundled szse.xlsx.
         use_cache: Whether to use feather cache. Defaults to True.
         exclude_st: Whether to exclude ST stocks. Defaults to True.
+        min_list_years: Minimum years since listing. Set to 0 to include all. Defaults to 2.
 
     Returns:
         DataFrame with columns: code, name, exchange, list_date
     """
-    # Try to load from cache if enabled and using default files
-    if use_cache and sse_file is None and szse_file is None and exclude_st and SYMBOLS_CACHE_FILE.exists():
+    # Cache is only valid for default filter settings
+    use_default_filters = exclude_st and min_list_years == 2
+
+    # Try to load from cache if enabled and using default files and filters
+    if use_cache and sse_file is None and szse_file is None and use_default_filters and SYMBOLS_CACHE_FILE.exists():
         return pd.read_feather(SYMBOLS_CACHE_FILE)
 
     # Load from Excel files
-    sse_df = load_sse_symbols(sse_file, exclude_st=exclude_st)
-    szse_df = load_szse_symbols(szse_file, exclude_st=exclude_st)
+    sse_df = load_sse_symbols(sse_file, exclude_st=exclude_st, min_list_years=min_list_years)
+    szse_df = load_szse_symbols(szse_file, exclude_st=exclude_st, min_list_years=min_list_years)
 
     # Combine both exchanges
     combined = pd.concat([sse_df, szse_df], ignore_index=True)
 
-    # Save to cache if using default files and excluding ST
-    if use_cache and sse_file is None and szse_file is None and exclude_st:
+    # Save to cache if using default files and default filters
+    if use_cache and sse_file is None and szse_file is None and use_default_filters:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         combined.to_feather(SYMBOLS_CACHE_FILE)
 
@@ -162,6 +214,7 @@ def get_symbols_by_exchange(
     sse_file: Path | str | None = None,
     szse_file: Path | str | None = None,
     exclude_st: bool = True,
+    min_list_years: int = 2,
 ) -> pd.DataFrame:
     """
     Get stock symbols filtered by exchange.
@@ -171,6 +224,7 @@ def get_symbols_by_exchange(
         sse_file: Path to the SSE Excel file.
         szse_file: Path to the SZSE Excel file.
         exclude_st: Whether to exclude ST stocks. Defaults to True.
+        min_list_years: Minimum years since listing. Set to 0 to include all. Defaults to 2.
 
     Returns:
         DataFrame with symbols from the specified exchange.
@@ -183,5 +237,5 @@ def get_symbols_by_exchange(
         raise ValueError(f"Invalid exchange: {exchange}. Must be 'SSE' or 'SZSE'.")
 
     if exchange == "SSE":
-        return load_sse_symbols(sse_file, exclude_st=exclude_st)
-    return load_szse_symbols(szse_file, exclude_st=exclude_st)
+        return load_sse_symbols(sse_file, exclude_st=exclude_st, min_list_years=min_list_years)
+    return load_szse_symbols(szse_file, exclude_st=exclude_st, min_list_years=min_list_years)
